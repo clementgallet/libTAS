@@ -35,9 +35,11 @@ namespace libtas {
 
 RenderHUD_SDL2_renderer::~RenderHUD_SDL2_renderer()
 {
-    ImGui_ImplXlib_Shutdown();
-    ImGui_ImplSDLRenderer2_Shutdown();
-    ImGui::DestroyContext();
+    if (ImGui::GetCurrentContext()) {
+        ImGui_ImplXlib_Shutdown();
+        ImGui_ImplSDLRenderer2_Shutdown();
+        ImGui::DestroyContext();
+    }
 }
 
 void RenderHUD_SDL2_renderer::setRenderer(SDL_Renderer* r)
