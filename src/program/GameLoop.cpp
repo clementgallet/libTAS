@@ -82,8 +82,7 @@ void GameLoop::start()
     {
         bool exitMsg = startFrameMessages();
         if (exitMsg) {
-            loopExit();
-            return;
+            return loopExit();
         }
 
         emit uiChanged();
@@ -97,8 +96,7 @@ void GameLoop::start()
             int ret = waitpid(fork_pid, nullptr, WNOHANG);
             if (ret == fork_pid) {
                 emit alertToShow(QString("Game was closed"));
-                loopExit();
-                return;
+                return loopExit();
             }
 
             int eventFlag = gameEvents->handleEvent();
@@ -301,8 +299,7 @@ void GameLoop::initProcessMessages()
     /* Connect to the socket between the program and the game */
     bool inited = initSocketProgram(fork_pid);
     if (!inited) {
-        loopExit();
-        return;
+        return loopExit();
     }
 
     /* Receive informations from the game */
@@ -335,8 +332,7 @@ void GameLoop::initProcessMessages()
 
             default:
                 // ui_print("Message init: unknown message\n");
-                loopExit();
-                return;
+                return loopExit();
         }
         message = receiveMessage();
     }
@@ -563,10 +559,6 @@ bool GameLoop::startFrameMessages()
             break;
         }
         case MSGB_QUIT:
-            if (!context->interactive) {
-                /* Exit the program when game has exit */
-                exit(0);
-            }
             return true;
         case -1:
             std::cerr << "The connection to the game was lost. Exiting" << std::endl;
@@ -955,7 +947,7 @@ void GameLoop::loopExit()
     emit sharedConfigChanged();
 
     /* wait on the game process to terminate */
-    wait(nullptr);
+    waitpid(fork_pid, nullptr, 0);
 
     context->status = Context::INACTIVE;
     emit statusChanged(Context::INACTIVE);

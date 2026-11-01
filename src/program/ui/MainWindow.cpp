@@ -782,6 +782,9 @@ void MainWindow::updateStatus(int status)
     switch (status) {
 
         case Context::INACTIVE:
+            if (!context->interactive)
+                close();
+
             for (QWidget* w : disabledWidgetsOnStart) {
                 if (!w->actions().empty())
                     for (QAction* a : w->actions())

@@ -60,6 +60,7 @@
 * Set the mode for Xlib focus events (#156)
 * Feed the game window to ImGui on every frame, as it may have changed
 * Let ImGui manage the DescriptorPool creation, fixing a type error
+* Cleanly exit libTAS in non-interactive mode
 
 ## [1.4.8] - 2026-05-14
 ### Added
