@@ -137,6 +137,7 @@ typedef void FMOD_CREATESOUNDEXINFO;
 typedef void FanoutTask;
 typedef void physx_PxBaseTask;
 typedef void ScSimulationControllerCallback;
+typedef void DeveloperConsole;
 
 struct Int128 {
     long a;
@@ -347,6 +348,8 @@ namespace orig {
     void (*physx_Cm_FanoutTask_RemoveReference)(FanoutTask* ft) = nullptr;
     void (*physx_Sc_Scene_CollideStep)(void* scene, physx_PxBaseTask* task) = nullptr;
     void (*ScSimulationControllerCallback_updateScBodyAndShapeSim)(ScSimulationControllerCallback *t, physx_PxBaseTask *p) = nullptr;
+
+    void (*DeveloperConsole_DoGUI)(DeveloperConsole* t, int i) = nullptr;
 }
 
 #include <signal.h>
@@ -1430,6 +1433,11 @@ static void ScSimulationControllerCallback_updateScBodyAndShapeSim(ScSimulationC
     skip_job_wait--;
 }
 
+static void DeveloperConsole_DoGUI(DeveloperConsole* t, int i)
+{
+    LOGTRACE_SIMPLE(LCF_HACKS);
+}
+
 #define FUNC_CASE(FUNC_ENUM, FUNC_SYMBOL) \
 case FUNC_ENUM: \
     hook_patch_addr(reinterpret_cast<void*>(address), reinterpret_cast<void**>(&orig::FUNC_SYMBOL), reinterpret_cast<void*>(FUNC_SYMBOL)); \
@@ -1506,6 +1514,8 @@ void UnityHacks::patch(int func, uint64_t addr)
         FUNC_CASE(PHYSX_CM_FANOUTTASK_REMOVEREFERENCE, physx_Cm_FanoutTask_RemoveReference)
         FUNC_CASE(PHYSX_SC_SCENE_COLLIDESTEP, physx_Sc_Scene_CollideStep)
         FUNC_CASE(SC_SIMULATION_UPDATE_SC_BODY, ScSimulationControllerCallback_updateScBodyAndShapeSim)
+
+        FUNC_CASE(DEVELOPER_CONSOLE_DO_GUI, DeveloperConsole_DoGUI)
     }
 }
 

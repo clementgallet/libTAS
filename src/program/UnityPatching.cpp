@@ -326,6 +326,11 @@ const static usymbol_t UNITY_SYMBOLS[] = {
         "_ZN30ScSimulationControllerCallback23updateScBodyAndShapeSimEPN5physx10PxBaseTaskE",
     },
     {
+        DEVELOPER_CONSOLE_DO_GUI,
+        "DoGUI",
+        "_ZN16DeveloperConsole5DoGUIEi",
+    },
+    {
         UNITY_FUNCS_LEN,
         "",
         "",

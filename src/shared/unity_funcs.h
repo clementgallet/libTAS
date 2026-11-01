@@ -78,6 +78,7 @@ enum {
     PHYSX_CM_FANOUTTASK_REMOVEREFERENCE, // physx::Cm::FanoutTask::removeReference()
     PHYSX_SC_SCENE_COLLIDESTEP, // physx::Sc::Scene::collideStep()
     SC_SIMULATION_UPDATE_SC_BODY, // ScSimulationControllerCallback::updateScBodyAndShapeSim()
+    DEVELOPER_CONSOLE_DO_GUI, // DeveloperConsole::DoGUI()
     UNITY_FUNCS_LEN
 };
 
