@@ -9,6 +9,7 @@ AC_CONFIG_FILES([
  Makefile
  src/program/Makefile
  src/library/Makefile
+ tests/Makefile
 ])
 AC_CANONICAL_HOST
 AM_SILENT_RULES([yes])
@@ -83,6 +84,10 @@ AS_IF([test "x$enable_i386_lib" != "xyes"], [
 
     AC_SUBST([LIBLUA_CFLAGS])
     AC_SUBST([LIBLUA_LIBS])
+
+    PKG_CHECK_MODULES([SDL2], [sdl2])
+    AC_SUBST([SDL2_CFLAGS])
+    AC_SUBST([SDL2_LIBS])
     
     PROGRAM_LIBS=$LIBS
     LIBS=

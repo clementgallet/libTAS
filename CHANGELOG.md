@@ -26,6 +26,7 @@
 * lua function to trigger the game shutdown
 * Register threads whose creation was not intercepted
 * Add quiet mode
+* Add unit tests
 
 ### Changed
 

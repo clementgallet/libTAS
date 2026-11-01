@@ -1,0 +1,8 @@
+fd offset: 3
+fd content: 0123456789
+fd offset: 5
+fd content: 9876543210
+fd offset: 3
+fd content: 0123456789
+fd offset: 5
+fd content: 9876543210

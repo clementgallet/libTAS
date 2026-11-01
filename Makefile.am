@@ -2,6 +2,7 @@ SUBDIRS = src/library
 
 if !BUILD32LIBONLY
 SUBDIRS += src/program
+SUBDIRS += tests
 
 # The desktop files
 desktopdir = $(datadir)/applications
