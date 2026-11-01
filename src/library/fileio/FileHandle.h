@@ -48,7 +48,7 @@ struct FileHandle {
     ~FileHandle() { std::free(fileName); std::free(pipeContents); }
     bool needsTracking() const
     {
-        return (type == FileHandle::FILE_REGULAR) || (type == FileHandle::FILE_MEMFD);
+        return (fds[0] > 2) && ((type == FileHandle::FILE_REGULAR) || (type == FileHandle::FILE_MEMFD));
     }
     static const char* typeStr(int type) {
         switch (type) {
