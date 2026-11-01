@@ -1011,9 +1011,10 @@ static bool Helper_PreloadManagerOperation_GetStatus(PreloadManagerOperation* o)
     int status = -1;
     if (GetUnityVersionMaj() == 6000)
         status = *(int *)(o + 0x40);
-    else if ((GetUnityVersionMaj() >= 2017) && (GetUnityVersionMaj() <= 2020))
+    else if ((GetUnityVersionMaj() >= 2017) && (GetUnityVersionMaj() <= 2018))
         status = *(int *)(o + 0x50);
-    else if ((GetUnityVersionMaj() >= 2021) && (GetUnityVersionMaj() <= 2023))
+    else if ((GetUnityVersionMaj() >= 2019) && (GetUnityVersionMaj() <= 2023))
+        /* 2019.4.20f1, 2020.2.2f1 */
         status = *(int *)(o + 0x48);
     else if (GetUnityVersionMaj() == 5)
         status = *(int *)(o + 0x2c);
@@ -1322,6 +1323,10 @@ static void U6_SyncReadRequest(AsyncReadCommand* c)
     return orig::U6_SyncReadRequest(c);
 }
 
+/* Depending on the Unity version, the video playback might use a dedicated decoder thread, instead of using
+ * jobs. Only in that case, we need to wait for the decoder thread to finish processing. */
+static bool has_dedicated_decoder_thread = false;
+
 static VideoPlayback* U2K_VideoPlaybackMgr_CreateVideoPlayback_Paths(VideoPlaybackMgr* t, CoreString const& path, CoreString const& cache_path, unsigned long offset, unsigned long size, VideoMediaFormat format, bool preload, bool streaming, VideoPlaybackErrorCallback error_callback, VideoPlaybackNotifyCallback ready_callback, VideoPlaybackNotifyCallback done_callback, void* userdata)
 {
     LOGTRACE(LCF_HACKS, "U2K_VideoPlaybackMgr_CreateVideoPlayback_Paths called with offset %lu, size %lu, format %d, preload %d, streaming %d, error callback %p, ready callback %p, done callback %p", offset, size, format, preload, streaming, error_callback, ready_callback, done_callback);
@@ -1341,7 +1346,8 @@ static bool U2K_VideoClipPlayback_IsReady(VideoPlayback* t)
     LOGTRACE(LCF_HACKS, "U2K_VideoClipPlayback_IsReady called");
     bool ret = orig::U2K_VideoClipPlayback_IsReady(t);
 
-    if (Global::shared_config.game_specific_sync & SharedConfig::GC_SYNC_UNITY_READS) {
+    /* Only wait if there is a dedicated decoder thread. Otherwise, the Unity job sync code should handled it automatically */
+    if (has_dedicated_decoder_thread && Global::shared_config.game_specific_sync & SharedConfig::GC_SYNC_UNITY_VIDEO) {
         /* Wait for plackback to be ready */
         while (!ret) {
             NATIVECALL(usleep(1000));
@@ -1364,6 +1370,8 @@ static int U2K_VideoClipPlayback_GetStatus(VideoPlayback* t)
 static void U2K_VideoPlaybackMgr_DecoderThread_Run(VideoPlaybackMgr_DecoderThread* t)
 {
     LOGTRACE(LCF_HACKS, "U2K_VideoPlaybackMgr_DecoderThread_Run called");
+
+    has_dedicated_decoder_thread = true;
 
     /* Fill the thread name because Unity may not set itself. */
     ThreadInfo* thread = ThreadManager::getCurrentThread();
