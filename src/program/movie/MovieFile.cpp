@@ -196,7 +196,7 @@ int MovieFile::saveMovie(const std::filesystem::path& moviefile, uint64_t nb_fra
     if (!WIFEXITED(ret) || (WEXITSTATUS(ret) != 0))
         return EBADARCHIVE;
 
-    if (moviefile == context->config.moviefile)
+    if ((!context->quiet) && moviefile == context->config.moviefile)
         std::cout << "Movie saved" << std::endl;
 
     return 0;
@@ -216,7 +216,8 @@ int MovieFile::saveMovie()
 int MovieFile::saveBackupMovie()
 {
     std::filesystem::path backupfile = context->config.tempmoviedir / "backup.ltm";
-    std::cout << "No movie recording was selected. A backup movie was saved to " << backupfile << std::endl;
+    if (!context->quiet)
+        std::cout << "No movie recording was selected. A backup movie was saved to " << backupfile << std::endl;
     return saveMovie(backupfile);
 }
 

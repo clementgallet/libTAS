@@ -1,0 +1,4 @@
+threads after save: alive=1 started=1 exited=0 sid=1 eid=0
+threads before load: alive=1 started=2 exited=1 sid=2 eid=1
+threads after save: alive=1 started=1 exited=0 sid=1 eid=0
+threads before load: alive=1 started=2 exited=1 sid=2 eid=1

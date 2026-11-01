@@ -1,0 +1,4 @@
+pipe after save: abc
+pipe write: XYZ
+pipe after save: abc
+pipe write: XYZ
