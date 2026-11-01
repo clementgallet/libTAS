@@ -25,6 +25,7 @@ SDL_Window* window;
 SDL_Renderer *renderer;
 
 void sdl_init() {
+    SDL_setenv("SDL_VIDEODRIVER", "dummy", 1);
     SDL_Init(SDL_INIT_VIDEO);
 
     window = SDL_CreateWindow("Title",SDL_WINDOWPOS_UNDEFINED,

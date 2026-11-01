@@ -90,9 +90,8 @@ void GameLoop::start()
         emit newFrame();
         
         /* We are at a frame boundary */
-        /* If we did not yet receive the game window id, just make the game running */
         bool endInnerLoop = false;
-        if (context->game_window ) do {
+        do {
 
             /* Check if game is still running */
             int ret = waitpid(fork_pid, nullptr, WNOHANG);
@@ -107,7 +106,7 @@ void GameLoop::start()
             if (eventFlag & GameEvents::RETURN_FLAG_UPDATE)
                 emit uiChanged();
 
-            endInnerLoop = context->config.sc.running ||
+            endInnerLoop = context->game_window == 0 || context->config.sc.running ||
                 (eventFlag & GameEvents::RETURN_FLAG_ADVANCE) ||
                 (context->status == Context::QUITTING);
 
