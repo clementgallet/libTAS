@@ -168,15 +168,20 @@ void SaveStateManager::init()
         GlobalNative gn;
 #if defined(__x86_64__) || defined(__aarch64__)
         /* Detect if clone3 with set tid is supported.
-        * Taken from criu <https://criu.org/> source code */
+        * Idea from criu <https://criu.org/> source code */
         struct clone_args args = {};
-        args.set_tid = -1;
+        pid_t tids[1] = {1}; // Choosing a pid that we are sure it is already taken
+        args.set_tid = reinterpret_cast<uintptr_t>(tids);
+        args.set_tid_size = 1;
+        args.flags = CLONE_VM | CLONE_FS | CLONE_FILES | CLONE_SYSVSEM |
+            CLONE_SIGHAND | CLONE_THREAD;
+
         /*
         * On a system without clone3() this will return ENOSYS.
-        * On a system with clone3() but without set_tid this
-        * will return E2BIG.
-        * On a system with clone3() and set_tid it will return
-        * EINVAL.
+        * On a system with clone3() but without set_tid this will return E2BIG.
+        * On a system with clone3() and set_tid, but without CAP_CHECKPOINT_RESTORE, 
+        *   this will return EPERM.
+        * On a system with clone3(), set_tid and CAP_CHECKPOINT_RESTORE, this will return EEXIST.
         */
         pid_t pid = syscall(__NR_clone3, &args, sizeof(args));
 
@@ -184,11 +189,12 @@ void SaveStateManager::init()
             std::cerr << "Unexpected success: clone3() returned " << pid << std::endl;
         }
 
-        if (errno == ENOSYS || errno == E2BIG)
+        if (errno == ENOSYS || errno == E2BIG || errno == EPERM) {
             has_clone3_set_tid = false;
+        }
 
-        else if (errno != EINVAL) {
-            std::cerr << "Unexpected error from clone3" << std::endl;
+        else if (errno != EEXIST) {
+            std::cerr << "Unexpected error from clone3: " << strerror(errno) << std::endl;
         }
         else {
             has_clone3_set_tid = true;

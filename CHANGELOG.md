@@ -61,6 +61,7 @@
 * Feed the game window to ImGui on every frame, as it may have changed
 * Let ImGui manage the DescriptorPool creation, fixing a type error
 * Cleanly exit libTAS in non-interactive mode
+* Detect and handle cloning when CAP_CHECKPOINT_RESTORE is not set
 
 ## [1.4.8] - 2026-05-14
 ### Added
