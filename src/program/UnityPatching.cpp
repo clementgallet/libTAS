@@ -721,7 +721,7 @@ const static usig_t UNITY_SIGNATURES_64[] = {
     },
 };
 
-bool UnityPatching::sendAddressesFromSymbols(std::string debugfile, uintptr_t base_address)
+bool UnityPatching::sendAddressesFromSymbols(std::string debugfile, uintptr_t base_address, bool quiet)
 {
     bool found_symbols = false;
 
@@ -758,14 +758,15 @@ bool UnityPatching::sendAddressesFromSymbols(std::string debugfile, uintptr_t ba
             sendMessage(MSGN_UNITY_ADDR);
             sendData(&UNITY_SYMBOLS[i].id, sizeof(int));
             sendData(&func_addr, sizeof(uint64_t));
-            std::cout << "Found symbol for function " << UNITY_SYMBOLS[i].name << " in address " << std::hex << func_addr << std::endl;
+            if (!quiet)
+                std::cout << "Found symbol for function " << UNITY_SYMBOLS[i].name << " in address " << std::hex << func_addr << std::endl;
         }
     }
     
     return found_symbols;
 }
 
-void UnityPatching::sendAddressesFromSignatures(std::pair<uintptr_t,uintptr_t> executablefile_segment, bool is_64bit)
+void UnityPatching::sendAddressesFromSignatures(std::pair<uintptr_t,uintptr_t> executablefile_segment, bool is_64bit, bool quiet)
 {
     /* We need to query the executable memory to make the search */
     ptrdiff_t executable_size = executablefile_segment.second - executablefile_segment.first;
@@ -809,13 +810,15 @@ void UnityPatching::sendAddressesFromSignatures(std::pair<uintptr_t,uintptr_t> e
                     break;
                 case 1:
                     func_addr = executablefile_segment.first + func_offset;
-                    std::cout << "Found unique matching signature ("<< signature << ") for function " << name << " in address " << std::hex << (uintptr_t)func_addr << std::endl;
+                    if (!quiet)
+                        std::cout << "Found unique matching signature ("<< signature << ") for function " << name << " in address " << std::hex << (uintptr_t)func_addr << std::endl;
                     sendMessage(MSGN_UNITY_ADDR);
                     sendData(&signatures[i].id, sizeof(int));
                     sendData(&func_addr, sizeof(uintptr_t));
                     break;
                 default:
-                    std::cout << "Found " << match_count << " occurrences of signature " << signature << " associated with function " << name << std::endl;
+                    if (!quiet)
+                        std::cout << "Found " << match_count << " occurrences of signature " << signature << " associated with function " << name << std::endl;
                     break;
             }
         }
@@ -857,11 +860,11 @@ void UnityPatching::sendAddresses(Context* context)
     if (has_unityplayer_debug || !has_unityplayer) {
 
         uintptr_t base_address = is_pie ? executablefile_segment.first : 0;
-        found_symbols = sendAddressesFromSymbols(debugfile, base_address);
+        found_symbols = sendAddressesFromSymbols(debugfile, base_address, context->quiet);
     }
     
     /* If no symbol present, try to find functions by signature */
     if (!found_symbols) {
-        sendAddressesFromSignatures(executablefile_segment, is_64bit);
+        sendAddressesFromSignatures(executablefile_segment, is_64bit, context->quiet);
     }
 }

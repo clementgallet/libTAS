@@ -59,7 +59,8 @@ void AutoSave::update(Context* context, MovieFile& movie)
 
 		moviename += buf;
 
-		std::cout << "Autosave movie to " << moviename << std::endl;
+        if (!context->quiet)
+    		std::cout << "Autosave movie to " << moviename << std::endl;
 
 		/* Save the movie */
 		movie.saveMovie(moviename);
@@ -89,7 +90,8 @@ void AutoSave::removeOldSaves(Context* context, const std::string& moviename)
             matches++;
             if (matches > context->config.autosave_count) {
                 /* Removing the autosave */
-                std::cout << "Remove autosave movie " << *filename_it << std::endl;
+                if (!context->quiet)
+                    std::cout << "Remove autosave movie " << *filename_it << std::endl;
                 std::filesystem::remove(*filename_it);
             }
         }

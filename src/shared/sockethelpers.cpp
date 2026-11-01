@@ -79,7 +79,7 @@ bool initSocketProgram(pid_t fork_pid)
     nanosleep(&tim, NULL);
     while (connect(socket_fd, reinterpret_cast<const struct sockaddr*>(&addr),
                 sizeof(struct sockaddr_un))) {
-        std::cout << "Attempt " << retry + 1 << ": Couldn't connect to socket." << std::endl;
+        std::cerr << "Attempt " << retry + 1 << ": Couldn't connect to socket." << std::endl;
         retry++;
         if (retry < MAX_RETRIES) {
             nanosleep(&tim, NULL);
@@ -90,7 +90,7 @@ bool initSocketProgram(pid_t fork_pid)
         /* Check if game is still running */
         int ret = waitpid(fork_pid, nullptr, WNOHANG);
         if (ret == fork_pid) {
-            std::cout << "Game couldn't start properly." << std::endl;
+            std::cerr << "Game couldn't start properly." << std::endl;
             return false;
         }
         
@@ -100,7 +100,7 @@ bool initSocketProgram(pid_t fork_pid)
             tim.tv_nsec -= 1000000000;
         }
     }
-    std::cout << "Attempt " << retry + 1 << ": Connected." << std::endl;
+    std::cerr << "Attempt " << retry + 1 << ": Connected." << std::endl;
 
     return true;
 }

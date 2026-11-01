@@ -135,6 +135,9 @@ struct Context {
     /* Interactive mode */
     bool interactive = true;
     
+    /* Quiet mode */
+    bool quiet = false;
+    
     /* Indicate if the current frame is a draw frame */
     bool draw_frame;
     

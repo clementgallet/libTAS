@@ -53,7 +53,8 @@ void AutoDetect::game_libraries(Context *context)
     std::string missing_lib = queryCmd(oss_ml.str());
     if (missing_lib.empty()) return;
     
-    std::cout << "Try to find the location of " << missing_lib << " among game files."<< std::endl;
+    if (!context->quiet)
+        std::cout << "Try to find the location of " << missing_lib << " among game files."<< std::endl;
 
     std::filesystem::path gamedir = context->gameexecutable.parent_path();
     std::ostringstream oss_lp;
@@ -61,7 +62,8 @@ void AutoDetect::game_libraries(Context *context)
 
     std::string found_lib = queryCmd(oss_lp.str());
     if (!found_lib.empty()) {
-        std::cout << "-> library was found at location " << found_lib << std::endl;
+        if (!context->quiet)
+            std::cout << "-> library was found at location " << found_lib << std::endl;
         
         std::filesystem::path found_lib_path = std::filesystem::path(found_lib);
         std::filesystem::path found_lib_dir = found_lib_path.parent_path();
@@ -192,7 +194,8 @@ int AutoDetect::game_engine(Context *context)
     if (ext.compare(".AppImage") == 0) {
         const char *command[] = {context->gamepath.c_str(), "--appimage-mount", NULL};
         std::filesystem::path image_path = queryCmdPid(command, &context->appimage_pid);
-        std::cout << ".AppImage mounted to " << image_path << std::endl;
+        if (!context->quiet)
+            std::cout << ".AppImage mounted to " << image_path << std::endl;
 
         /* Replace with new executable */
         context->gameexecutable = image_path / "AppRun";
@@ -206,7 +209,8 @@ int AutoDetect::game_engine(Context *context)
     data += "_Data";
 
     if (std::filesystem::is_directory(data)) {
-        std::cout << "Unity game detected" << std::endl;
+        if (!context->quiet)
+            std::cout << "Unity game detected" << std::endl;
 
         std::filesystem::path data_unity = data / "Resources" / "unity_builtin_extra";
         if (!std::filesystem::exists(data_unity)) {
@@ -216,14 +220,15 @@ int AutoDetect::game_engine(Context *context)
         oss << "strings " << data_unity << " | head -n 1";
 
         std::string version = queryCmd(oss.str());
-        if (!version.empty())
+        if (!context->quiet && !version.empty())
             std::cout << "   Version " << version << std::endl;
         else
             std::cout << "   Could not detect version " << std::endl;
 
         /* Check for -force-gfx-direct command-line option */
         if (context->config.gameargs.find("-force-gfx-direct") == std::string::npos) {
-            std::cout << "   Adding -force-gfx-direct command-line option" << std::endl;
+            if (!context->quiet)
+                std::cout << "   Adding -force-gfx-direct command-line option" << std::endl;
             context->config.gameargs += " -force-gfx-direct";
         }
         
@@ -236,11 +241,13 @@ int AutoDetect::game_engine(Context *context)
     if (std::filesystem::is_directory(assets)) {
         std::filesystem::path gameunx = assets / "game.unx";
         if (std::filesystem::exists(gameunx)) {
-            std::cout << "GameMaker Studio game detected" << std::endl;
+            if (!context->quiet)
+                std::cout << "GameMaker Studio game detected" << std::endl;
 
             /* Check time-tracking clockgettime monotonic */
             if (context->config.sc.main_gettimes_threshold[SharedConfig::TIMETYPE_CLOCKGETTIME_MONOTONIC] == -1) {
-                std::cout << "   Adding time-tracking clock_gettime() monotonic" << std::endl;                
+                if (!context->quiet)
+                    std::cout << "   Adding time-tracking clock_gettime() monotonic" << std::endl;                
                 context->config.sc.main_gettimes_threshold[SharedConfig::TIMETYPE_CLOCKGETTIME_MONOTONIC] = 100;
             }
             return ENGINE_GAMEMAKER;
@@ -254,11 +261,13 @@ int AutoDetect::game_engine(Context *context)
 
     std::string godotcount = queryCmd(oss.str());
     if (!godotcount.empty() && (std::strtoul(godotcount.c_str(), nullptr, 10) > 100)) {
-        std::cout << "Godot game detected" << std::endl;
+        if (!context->quiet)
+            std::cout << "Godot game detected" << std::endl;
 
         /* Check for --audio-driver command-line option */
         if (context->config.gameargs.find("--audio-driver") == std::string::npos) {
-            std::cout << "   Adding --audio-driver ALSA command-line option" << std::endl;
+            if (!context->quiet)
+                std::cout << "   Adding --audio-driver ALSA command-line option" << std::endl;
             context->config.gameargs += " --audio-driver ALSA";
         }
         

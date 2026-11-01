@@ -78,7 +78,7 @@ int Lua::Main::run(lua_State* lua_state, std::filesystem::path filename)
         return -1;
     }
     else {
-        std::cout << "Loaded script " << filename << std::endl;
+        std::cerr << "Loaded script " << filename << std::endl;
     }
     
     /* Push old-style callback methods into new-style */

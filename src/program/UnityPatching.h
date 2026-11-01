@@ -29,8 +29,8 @@
 struct Context;
 
 namespace UnityPatching {
-    bool sendAddressesFromSymbols(std::string debugfile, uintptr_t base_address);
-    void sendAddressesFromSignatures(std::pair<uintptr_t,uintptr_t> executablefile_segment, bool is_64bit);
+    bool sendAddressesFromSymbols(std::string debugfile, uintptr_t base_address, bool quiet);
+    void sendAddressesFromSignatures(std::pair<uintptr_t,uintptr_t> executablefile_segment, bool is_64bit, bool quiet);
     void sendAddresses(Context* context);
 };
 
