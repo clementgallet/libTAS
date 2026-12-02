@@ -70,16 +70,16 @@ void __attribute__((constructor)) init(void)
     /* Hacking `environ` to disable LD_PRELOAD for future processes */
     /* Taken from <https://stackoverflow.com/a/3275799> */
     for (int i=0; environ[i]; i++) {
-        if ( strstr(environ[i], "LD_PRELOAD=") ) {
+        if ( strstr(environ[i], "LD_PRELOAD=") == environ[i] ) {
              environ[i][0] = 'D';
         }
-        if ( strstr(environ[i], "LD_LIBRARY_PATH=") ) {
+        if ( strstr(environ[i], "LD_LIBRARY_PATH=") == environ[i] ) {
              environ[i][0] = 'D';
         }
-        if ( strstr(environ[i], "DYLD_INSERT_LIBRARIES=") ) {
+        if ( strstr(environ[i], "DYLD_INSERT_LIBRARIES=") == environ[i] ) {
             environ[i][0] = 'Y';
         }
-        if ( strstr(environ[i], "DYLD_FORCE_FLAT_NAMESPACE=") ) {
+        if ( strstr(environ[i], "DYLD_FORCE_FLAT_NAMESPACE=") == environ[i] ) {
             environ[i][0] = 'Y';
         }
     }
