@@ -645,7 +645,7 @@ void MainWindow::createMovieMenu()
 
     movieMenu->addSeparator();
 
-    annotateMovieAction = movieMenu->addAction(tr("Annotations..."), this, [this] { windowManager->showAnnotationsWindow(); });
+    annotateMovieAction = movieMenu->addAction(tr("Annotations..."), this, [this] { windowManager->showAnnotationsWindow(); }, QKeySequence("Alt+A"));
     annotateMovieAction->setEnabled(false);
 
     movieMenu->addSeparator();
