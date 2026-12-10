@@ -33,6 +33,8 @@
 #include <QtWidgets/QAction>
 #include <QtWidgets/QHeaderView>
 
+#include <QShortcut>
+
 LuaConsoleWindow::LuaConsoleWindow(Context *c, QWidget *parent) : QMainWindow(parent), context(c)
 {
     setWindowTitle("Lua Console");
@@ -68,6 +70,8 @@ LuaConsoleWindow::LuaConsoleWindow(Context *c, QWidget *parent) : QMainWindow(pa
     consoleText->setReadOnly(true);
     consoleText->setMaximumBlockCount(10000);
     connect(&Lua::Print::get(), &Lua::Print::signalPrint, this, &LuaConsoleWindow::slotAppend, Qt::QueuedConnection);
+
+    new QShortcut(QKeySequence("Ctrl+W"), this, this, &QWidget::close);
 
     QHBoxLayout *mainLayout = new QHBoxLayout;
 

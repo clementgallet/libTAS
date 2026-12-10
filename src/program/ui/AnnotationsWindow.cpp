@@ -25,6 +25,8 @@
 #include <QtWidgets/QDialogButtonBox>
 #include <QtWidgets/QVBoxLayout>
 
+#include <QShortcut>
+
 AnnotationsWindow::AnnotationsWindow(Context* c, MovieFile *m, QWidget *parent) : QDialog(parent), context(c), movie(m)
 {
     setWindowTitle("Annotations");
@@ -35,6 +37,12 @@ AnnotationsWindow::AnnotationsWindow(Context* c, MovieFile *m, QWidget *parent) 
 
     connect(buttonBox, &QDialogButtonBox::accepted, this, &AnnotationsWindow::slotSave);
     connect(buttonBox, &QDialogButtonBox::rejected, this, &AnnotationsWindow::reject);
+
+    new QShortcut(QKeySequence("Ctrl+S"), this,
+                  this, &AnnotationsWindow::slotSave);
+
+    new QShortcut(QKeySequence("Ctrl+W"), this,
+                  this, &AnnotationsWindow::slotSave);
 
     /* Create the main layout */
     QVBoxLayout *mainLayout = new QVBoxLayout;
