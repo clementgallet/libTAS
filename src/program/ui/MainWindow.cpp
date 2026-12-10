@@ -659,14 +659,14 @@ void MainWindow::createMovieMenu()
     autoRestartAction->setToolTip("When checked, the game will automatically restart if closed, except when using the Stop button");
     disabledActionsOnStart.append(autoRestartAction);
 
-    movieMenu->addAction(tr("Input Editor..."), this, [this] { windowManager->showInputEditorWindow(); });
+    movieMenu->addAction(tr("Input Editor..."), this, [this] { windowManager->showInputEditorWindow(); }, QKeySequence("Alt+I"));
 }
 
 void MainWindow::createToolsMenu()
 {
     /* Tools Menu */
     QMenu *toolsMenu = menuBar()->addMenu(tr("Tools"));
-    configEncodeAction = toolsMenu->addAction(tr("Configure encode..."), this, [this] { windowManager->showEncodeWindow(); });
+    configEncodeAction = toolsMenu->addAction(tr("Configure encode..."), this, [this] { windowManager->showEncodeWindow(); }, QKeySequence("Alt+E"));
     toggleEncodeAction = toolsMenu->addAction(tr("Start encode"), this, &MainWindow::slotToggleEncode);
     screenshotAction = toolsMenu->addAction(tr("Screenshot..."), this, &MainWindow::slotScreenshot);
 
@@ -697,13 +697,13 @@ void MainWindow::createToolsMenu()
 
     toolsMenu->addSeparator();
 
-    toolsMenu->addAction(tr("Ram Search..."), this, [this] { windowManager->showRamSearchWindow(); });
-    toolsMenu->addAction(tr("Ram Watch..."), this, [this] { windowManager->showRamWatchWindow(); });
-    toolsMenu->addAction(tr("Hex Edit..."), this, [this] { windowManager->showHexViewWindow(); });
+    toolsMenu->addAction(tr("Ram Search..."), this, [this] { windowManager->showRamSearchWindow(); }, QKeySequence("Alt+S"));
+    toolsMenu->addAction(tr("Ram Watch..."), this, [this] { windowManager->showRamWatchWindow(); }, QKeySequence("Alt+W"));
+    toolsMenu->addAction(tr("Hex Edit..."), this, [this] { windowManager->showHexViewWindow(); }, QKeySequence("Alt+H"));
 
     toolsMenu->addSeparator();
 
-    toolsMenu->addAction(tr("Lua Console..."), this, [this] { windowManager->showLuaConsoleWindow(); });
+    toolsMenu->addAction(tr("Lua Console..."), this, [this] { windowManager->showLuaConsoleWindow(); }, QKeySequence("Alt+L"));
 
     // toolsMenu->addSeparator();
 
