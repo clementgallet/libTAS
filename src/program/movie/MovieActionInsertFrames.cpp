@@ -22,6 +22,8 @@
 
 #include "Context.h"
 
+#include <iostream>
+
 MovieActionInsertFrames::MovieActionInsertFrames(uint64_t insert_from, const std::vector<AllInputs>& inserted_frames, MovieFileInputs* mi)
 {
     first_frame = insert_from;
@@ -55,6 +57,10 @@ void MovieActionInsertFrames::undo() {
     if (first_frame < movie_inputs->context->framecount) return;
 
     std::unique_lock<std::mutex> lock(movie_inputs->input_list_mutex);
+
+    /* The frames were not inserted */
+    if (last_frame >= movie_inputs->input_list.size())
+        return;
     
     emit movie_inputs->inputsToBeRemoved(first_frame, last_frame);
 
@@ -71,6 +77,12 @@ void MovieActionInsertFrames::redo() {
     if (first_frame < movie_inputs->context->framecount) return;
 
     std::unique_lock<std::mutex> lock(movie_inputs->input_list_mutex);
+
+    /* Frames can only be inserted inside the movie or right after its end */
+    if (first_frame > movie_inputs->input_list.size()) {
+        std::cerr << "Inserting frames at " << first_frame << " after the end of the movie " << movie_inputs->input_list.size() << std::endl;
+        return;
+    }
 
     emit movie_inputs->inputsToBeInserted(first_frame, last_frame);
     

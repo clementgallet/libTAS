@@ -121,6 +121,10 @@ public:
     /* Insert rows, and specify if we want to duplicate the selected input row */
     bool insertRows(int row, int count, bool duplicate, const QModelIndex &parent = QModelIndex());
 
+    /* Append blank frames to the movie up to row (excluded), so that frames
+     * can be inserted at a row past the end of the movie */
+    void appendBlankFrames(int row);
+
     bool hasMarker(int frame);
     std::string getMarkerText(int frame);
 

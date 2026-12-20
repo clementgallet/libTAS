@@ -816,19 +816,40 @@ bool InputEditorModel::insertRows(int row, int count, bool duplicate, const QMod
         }
     }
 
+    /* Rows past the end of the movie are blank frames */
+    int nbFrames = static_cast<int>(movie->inputs->nbFrames());
+
     if (duplicate) {
         std::vector<AllInputs> duplicate_ais;
         for (int i=0; i<count; i++) {
-            duplicate_ais.push_back(movie->inputs->getInputs(row + i));
+            if (row + i < nbFrames) {
+                duplicate_ais.push_back(movie->inputs->getInputs(row + i));
+            }
+            else {
+                AllInputs ai;
+                ai.clear();
+                duplicate_ais.push_back(ai);
+            }
         }
 
+        if (count > 0)
+            appendBlankFrames(row);
         movie->inputs->insertInputsBefore(duplicate_ais, row);
     }
     else {
+        if (count > 0)
+            appendBlankFrames(row);
         movie->inputs->insertInputsBefore(row, count);
     }
 
     return true;
+}
+
+void InputEditorModel::appendBlankFrames(int row)
+{
+    int missing = row - static_cast<int>(movie->inputs->nbFrames());
+    if (missing > 0)
+        movie->inputs->insertInputsBefore(movie->inputs->nbFrames(), missing);
 }
 
 bool InputEditorModel::removeRows(int row, int count, const QModelIndex &parent)
@@ -942,6 +963,8 @@ int InputEditorModel::pasteInsertInputs(int row)
     std::vector<AllInputs> paste_ais;
     InputSerialization::readInputs(inputString, paste_ais);
 
+    if (!paste_ais.empty())
+        appendBlankFrames(row);
     movie->inputs->insertInputsBefore(paste_ais, row);
 
     return paste_ais.size();
