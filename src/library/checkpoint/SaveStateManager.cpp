@@ -897,30 +897,42 @@ void SaveStateManager::createNewThreads()
             LOG(LL_DEBUG, LCF_CHECKPOINT | LCF_THREAD, "Recreate thread %llx (%d) ", thread->pthread_id, thread->translated_tid);
 
             if (has_clone3_set_tid) {
-                struct clone_args cargs = {};
-                cargs.child_tid = reinterpret_cast<uintptr_t>(thread->ptid);
-                cargs.parent_tid = reinterpret_cast<uintptr_t>(thread->ptid);
-                cargs.stack = reinterpret_cast<uintptr_t>(thread->stack_addr);
-                cargs.stack_size = (reinterpret_cast<uintptr_t>(thread->saved_sp) - 128) - reinterpret_cast<uintptr_t>(thread->stack_addr);
-                cargs.set_tid = reinterpret_cast<uintptr_t>(&thread->translated_tid);
-                cargs.set_tid_size = 1;
+                for (int attempt = 0; attempt < 2; attempt++) {
+                    struct clone_args cargs = {};
+                    cargs.child_tid = reinterpret_cast<uintptr_t>(thread->ptid);
+                    cargs.parent_tid = reinterpret_cast<uintptr_t>(thread->ptid);
+                    cargs.stack = reinterpret_cast<uintptr_t>(thread->stack_addr);
+                    cargs.stack_size = (reinterpret_cast<uintptr_t>(thread->saved_sp) - 128) - reinterpret_cast<uintptr_t>(thread->stack_addr);
+                    if (attempt == 0) {
+                        cargs.set_tid = reinterpret_cast<uintptr_t>(&thread->translated_tid);
+                        cargs.set_tid_size = 1;
+                    }
+                    int cflags = clone_flags;
 #if defined(__i386__)
-                cargs.tls = reinterpret_cast<uintptr_t>(&thread->tlsInfo.gdtentrytls[0]);
-                clone_flags |= CLONE_SETTLS;
+                    cargs.tls = reinterpret_cast<uintptr_t>(&thread->tlsInfo.gdtentrytls[0]);
+                    cflags |= CLONE_SETTLS;
 #elif defined(__x86_64__)
-                cargs.tls = reinterpret_cast<uintptr_t>(thread->tlsInfo.fs);
-                clone_flags |= CLONE_SETTLS;
+                    cargs.tls = reinterpret_cast<uintptr_t>(thread->tlsInfo.fs);
+                    cflags |= CLONE_SETTLS;
 #elif defined(__aarch64__)
-                cargs.tls = thread->tlsInfo.tpidr_el0;
-                clone_flags |= CLONE_SETTLS;
+                    cargs.tls = thread->tlsInfo.tpidr_el0;
+                    cflags |= CLONE_SETTLS;
 #endif
-                cargs.flags = clone_flags;
-                cargs.exit_signal = 0;
-                
-                RUN_CLONE3_RESTORE_FN(returned_pid, cargs, sizeof(cargs), thread, startNewThread);
-                
+                    cargs.flags = cflags;
+                    cargs.exit_signal = 0;
+
+                    RUN_CLONE3_RESTORE_FN(returned_pid, cargs, sizeof(cargs), thread, startNewThread);
+
+                    if (returned_pid >= 0) {
+                        break;
+                    }
+                    if (attempt == 0) {
+                        LOG(LL_WARN, LCF_CHECKPOINT | LCF_THREAD, "clone3 with set_tid failed for thread %llx (%d): %s; retrying without set_tid", thread->pthread_id, thread->translated_tid, strerror(-returned_pid));
+                    }
+                }
+
                 if (returned_pid < 0) {
-                    LOG(LL_ERROR, LCF_CHECKPOINT | LCF_THREAD, "Could not recreate thread %llx (%d): %s", thread->pthread_id, thread->translated_tid, (errno == 0)?"None":strerror(errno));
+                    LOG(LL_ERROR, LCF_CHECKPOINT | LCF_THREAD, "Could not recreate thread %llx (%d): %s", thread->pthread_id, thread->translated_tid, strerror(-returned_pid));
                 }
                 else if (returned_pid == 0) {
                     /* This is for child process, but it is supposed to have called
@@ -943,8 +955,10 @@ void SaveStateManager::createNewThreads()
                 RUN_CLONE_RESTORE_FN(returned_pid, clone_flags, reinterpret_cast<uintptr_t>(thread->saved_sp) - 128, thread->ptid, thread->ptid, thread, startNewThread);
 
                 if (returned_pid < 0) {
-                    LOG(LL_ERROR, LCF_CHECKPOINT | LCF_THREAD, "Could not recreate thread %llx (%d): %s", thread->pthread_id, thread->translated_tid, (errno == 0)?"None":strerror(errno));
+                    int err = (returned_pid == -1 && errno != 0) ? errno : -returned_pid;
+                    LOG(LL_ERROR, LCF_CHECKPOINT | LCF_THREAD, "Could not recreate thread %llx (%d): %s", thread->pthread_id, thread->translated_tid, (err == 0)?"None":strerror(err));
                 }
+                thread->real_tid = returned_pid;
             }
         }
     }
