@@ -29,6 +29,18 @@
 
 namespace libtas {
 
+struct SDL_GameController {    
+    int id;
+    int ref_count; // How many times the game controller was opened
+    bool opened; // Whether the joystick is currently opened
+    bool detached; // Whether the game controller is currently detached
+    SDL_Joystick* joystick;
+    /* We need to add enough bytes, so that dereferencing beyond 'id' will guarantee returning null. */
+    uint8_t pad[60];
+};
+
+typedef SDL_GameController SDL_Gamepad;
+
 /* Own methods to gather or change the attached state */
 bool mySDL_GameControllerIsAttached(int index);
 

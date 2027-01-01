@@ -41,6 +41,7 @@
 * Xevent async options only wait for events pushed during the
   last frame, not all events
 * Use common top-window to detect when game window has focus
+* Use real structs for SDL_GameController and SDL_Joystick (#766)
 
 ### Fixed
 

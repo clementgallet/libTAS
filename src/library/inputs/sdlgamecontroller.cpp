@@ -32,33 +32,28 @@
 
 namespace libtas {
 
-static int gcids[4] = {-1, -1, -1, -1};
-static int refids[4] = {0, 0, 0, 0}; // GC open/close is ref-counted
+static SDL_GameController gamecontroller_list[AllInputs::MAXJOYS];
 static const char joy_name[] = "XInput Controller";
-
-/* We support game controllers being disconnected during gameplay */
-static bool attached[4] = {true, true, true, true}; // all controllers are attached
-                                                    // at startup
 
 bool mySDL_GameControllerIsAttached(int index)
 {
-    return attached[index];
+    return !gamecontroller_list[index].detached;
 }
 
 void mySDL_GameControllerChangeAttached(int index)
 {
-    attached[index] = !attached[index];
+    gamecontroller_list[index].detached = !gamecontroller_list[index].detached;
 
-    if (!attached[index]) {
+    if (gamecontroller_list[index].detached) {
         /* Disconnect connected joystick */
 
-        if (gcids[index] != -1) {
+        if (gamecontroller_list[index].opened) {
             /* Decrease the ref count */
-            refids[index]--;
-
+            gamecontroller_list[index].ref_count--;
+            
             /* If no more ref, close the controller */
-            if (refids[index] == 0)
-                gcids[index] = -1;
+            if (gamecontroller_list[index].ref_count == 0)
+                gamecontroller_list[index].opened = false;
         }
 
         mySDL_JoystickDetached(index);
@@ -69,7 +64,7 @@ bool mySDL_GameControllerReportEvents(int index)
 {
     if (index < 0 || index >= Global::shared_config.nb_controllers)
         return false;
-    if (gcids[index] == -1)
+    if (!gamecontroller_list[index].opened)
         return false;
 
     const int gcevents[] = {
@@ -93,11 +88,11 @@ bool mySDL_GameControllerReportEvents(int index)
     bool enabled = false;
 
     if (Global::game_info.joystick & GameInfo::SDL2) {
-        for (int e=0; e<sizeof(gcevents)/sizeof(gcevents[0]); e++)
+        for (unsigned int e=0; e<sizeof(gcevents)/sizeof(gcevents[0]); e++)
             enabled = enabled || sdlEventQueue.isEnabled(gcevents[e]);
     }
     if (Global::game_info.joystick & GameInfo::SDL3) {
-        for (int e=0; e<sizeof(gpevents)/sizeof(gpevents[0]); e++)
+        for (unsigned int e=0; e<sizeof(gpevents)/sizeof(gpevents[0]); e++)
             enabled = enabled || sdlEventQueue.isEnabled(gpevents[e]);
     }
 
@@ -140,16 +135,22 @@ bool mySDL_GameControllerReportEvents(int index)
         return NULL;
 
     /* Can't open detached game controller */
-    if (!attached[joystick_index])
+    if (gamecontroller_list[joystick_index].detached)
         return NULL;
 
     /* Save the opening of the game controller */
-    gcids[joystick_index] = joystick_index;
+    gamecontroller_list[joystick_index].opened = true;
+    gamecontroller_list[joystick_index].id = joystick_index;
 
     /* Increase the ref count */
-    refids[joystick_index]++;
+    gamecontroller_list[joystick_index].ref_count++;
 
-    return reinterpret_cast<SDL_GameController*>(&gcids[joystick_index]);
+    if (!gamecontroller_list[joystick_index].joystick) {
+        GlobalNoLog tnl; // Don't show the underlying SDL joystick opening logs
+        gamecontroller_list[joystick_index].joystick = SDL_JoystickOpen(joystick_index);
+    }
+
+    return &gamecontroller_list[joystick_index];
 }
 
 /* Override */ SDL_Gamepad * SDL_OpenGamepad(sdl3::SDL_JoystickID instance_id) __attribute__((alias("SDL_GameControllerOpen")));
@@ -170,7 +171,7 @@ bool mySDL_GameControllerReportEvents(int index)
 
 /* Override */ const char *SDL_GameControllerName(SDL_GameController *gamecontroller)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
 
     if (!gamecontroller)
         return NULL;
@@ -182,7 +183,7 @@ bool mySDL_GameControllerReportEvents(int index)
 
 /* Override */ sdl2::SDL_GameControllerType SDL_GameControllerGetType(SDL_GameController *gamecontroller)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
 
     if (!gamecontroller)
         return sdl2::SDL_CONTROLLER_TYPE_UNKNOWN;
@@ -192,7 +193,7 @@ bool mySDL_GameControllerReportEvents(int index)
 
 /* Override */ sdl3::SDL_GamepadType SDL_GetGamepadType(SDL_Gamepad *gamepad)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?*reinterpret_cast<int*>(gamepad):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?gamepad->id:-1);
 
     if (!gamepad)
         return sdl3::SDL_GAMEPAD_TYPE_UNKNOWN;
@@ -202,10 +203,8 @@ bool mySDL_GameControllerReportEvents(int index)
 
 /* Override */ SDL_Joystick* SDL_GameControllerGetJoystick(SDL_GameController* gamecontroller)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
-
-    /* We simply return the same id */
-    return reinterpret_cast<SDL_Joystick*>(gamecontroller);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
+    return gamecontroller->joystick;
 }
 
 /* Override */ SDL_Joystick * SDL_GetGamepadJoystick(SDL_Gamepad *gamepad) __attribute__((alias("SDL_GameControllerGetJoystick")));
@@ -215,9 +214,9 @@ bool mySDL_GameControllerReportEvents(int index)
     LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, joy);
     if (joy < 0 || joy >= Global::shared_config.nb_controllers)
         return NULL;
-    if (gcids[joy] == -1)
+    if (!gamecontroller_list[joy].opened)
         return NULL;
-    return reinterpret_cast<SDL_GameController*>(&gcids[joy]);
+    return &gamecontroller_list[joy];
 }
 
 /* Override */ SDL_Gamepad * SDL_GetGamepadFromID(sdl3::SDL_JoystickID instance_id) __attribute__((alias("SDL_GameControllerFromInstanceID")));
@@ -248,18 +247,13 @@ static char* duplicateMapping()
 
 /* Override */ char *SDL_GameControllerMapping( SDL_GameController * gamecontroller )
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
 
     if (!gamecontroller)
         return NULL;
 
-    int* gcid = reinterpret_cast<int*>(gamecontroller);
-
-    if (*gcid < 0 || *gcid >= Global::shared_config.nb_controllers)
-        return NULL;
-
     /* Check if controller is available */
-    if (gcids[*gcid] == -1)
+    if (!gamecontroller->opened)
         return NULL;
 
     /* Return the mapping of my own xbox 360 controller.
@@ -283,16 +277,15 @@ static char* duplicateMapping()
 
 /* Override */ SDL_bool SDL_GameControllerGetAttached(SDL_GameController *gamecontroller)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
 
     if (!gamecontroller)
         return SDL_FALSE;
 
-    int* gcid = reinterpret_cast<int*>(gamecontroller);
-
-    if (*gcid < 0 || *gcid >= Global::shared_config.nb_controllers)
+    if (!gamecontroller->opened)
         return SDL_FALSE;
-    if (gcids[*gcid] == -1)
+
+    if (gamecontroller->detached)
         return SDL_FALSE;
 
     return SDL_TRUE;
@@ -375,7 +368,7 @@ static const int gcevents3[] = {
 /* Override */ sdl2::SDL_GameControllerButtonBind SDL_GameControllerGetBindForAxis(SDL_GameController *gamecontroller,
                                  sdl2::SDL_GameControllerAxis axis)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and axis %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1, axis);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and axis %d", __func__, gamecontroller?gamecontroller->id:-1, axis);
 
     sdl2::SDL_GameControllerButtonBind b;
     b.bindType = sdl2::SDL_CONTROLLER_BINDTYPE_NONE;
@@ -383,13 +376,8 @@ static const int gcevents3[] = {
     if (!gamecontroller)
         return b;
 
-    int* gcid = reinterpret_cast<int*>(gamecontroller);
-
-    if (*gcid < 0 || *gcid >= Global::shared_config.nb_controllers)
-        return b;
-
     /* Check if controller is available */
-    if (gcids[*gcid] == -1)
+    if (!gamecontroller->opened)
         return b;
 
     /* Check if axis is mapped */
@@ -407,18 +395,13 @@ static const int gcevents3[] = {
 
 /* Override */ SDL_bool SDL_GameControllerHasAxis(SDL_GameController *gamecontroller, sdl2::SDL_GameControllerAxis axis)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and axis %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1, axis);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and axis %d", __func__, gamecontroller?gamecontroller->id:-1, axis);
 
     if (!gamecontroller)
         return SDL_FALSE;
 
-    int* gcid = reinterpret_cast<int*>(gamecontroller);
-
-    if (*gcid < 0 || *gcid >= Global::shared_config.nb_controllers)
-        return SDL_FALSE;
-
     /* Check if controller is available */
-    if (gcids[*gcid] == -1)
+    if (!gamecontroller->opened)
         return SDL_FALSE;
 
     /* Check if axis is mapped */
@@ -433,18 +416,12 @@ static const int gcevents3[] = {
 /* Override */ Sint16 SDL_GameControllerGetAxis(SDL_GameController *gamecontroller,
                                           sdl2::SDL_GameControllerAxis axis)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and axis %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1, axis);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and axis %d", __func__, gamecontroller?gamecontroller->id:-1, axis);
 
     if (!gamecontroller)
         return 0;
 
-    int* gcid = reinterpret_cast<int*>(gamecontroller);
-
-    if (*gcid < 0 || *gcid >= Global::shared_config.nb_controllers)
-        return 0;
-
-    /* Check if controller is available */
-    if (gcids[*gcid] == -1)
+    if (!gamecontroller->opened)
         return 0;
 
     /* Check if axis is valid */
@@ -452,7 +429,7 @@ static const int gcevents3[] = {
         return 0;
 
     /* Return axis value */
-    return Inputs::game_ai.controllers[*gcid].axes[axis];
+    return Inputs::game_ai.controllers[gamecontroller->id].axes[axis];
 
 }
 
@@ -463,7 +440,7 @@ static const int gcevents3[] = {
 SDL_GameControllerGetBindForButton(SDL_GameController *gamecontroller,
                                    sdl2::SDL_GameControllerButton button)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and button %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1, button);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and button %d", __func__, gamecontroller?gamecontroller->id:-1, button);
 
     sdl2::SDL_GameControllerButtonBind b;
     b.bindType = sdl2::SDL_CONTROLLER_BINDTYPE_NONE;
@@ -471,13 +448,7 @@ SDL_GameControllerGetBindForButton(SDL_GameController *gamecontroller,
     if (!gamecontroller)
         return b;
 
-    int* gcid = reinterpret_cast<int*>(gamecontroller);
-
-    if (*gcid < 0 || *gcid >= Global::shared_config.nb_controllers)
-        return b;
-
-    /* Check if controller is available */
-    if (gcids[*gcid] == -1)
+    if (!gamecontroller->opened)
         return b;
 
     /* Check if button is mapped */
@@ -502,18 +473,12 @@ SDL_GameControllerGetBindForButton(SDL_GameController *gamecontroller,
 /* Override */ SDL_bool SDL_GameControllerHasButton(SDL_GameController *gamecontroller,
                                                              sdl2::SDL_GameControllerButton button)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and button %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1, button);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and button %d", __func__, gamecontroller?gamecontroller->id:-1, button);
 
     if (!gamecontroller)
         return SDL_FALSE;
 
-    int* gcid = reinterpret_cast<int*>(gamecontroller);
-
-    if (*gcid < 0 || *gcid >= Global::shared_config.nb_controllers)
-        return SDL_FALSE;
-
-    /* Check if controller is available */
-    if (gcids[*gcid] == -1)
+    if (!gamecontroller->opened)
         return SDL_FALSE;
 
     /* Check if button is mapped */
@@ -528,18 +493,12 @@ SDL_GameControllerGetBindForButton(SDL_GameController *gamecontroller,
 /* Override */ Uint8 SDL_GameControllerGetButton(SDL_GameController *gamecontroller,
                                                  sdl2::SDL_GameControllerButton button)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and button %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1, button);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and button %d", __func__, gamecontroller?gamecontroller->id:-1, button);
 
     if (!gamecontroller)
         return 0;
 
-    int* gcid = reinterpret_cast<int*>(gamecontroller);
-
-    if (*gcid < 0 || *gcid >= Global::shared_config.nb_controllers)
-        return 0;
-
-    /* Check if controller is available */
-    if (gcids[*gcid] == -1)
+    if (!gamecontroller->opened)
         return 0;
 
     /* Check if button is valid */
@@ -547,20 +506,20 @@ SDL_GameControllerGetBindForButton(SDL_GameController *gamecontroller,
         return 0;
 
     /* Return button value */
-    LOG(LL_DEBUG, LCF_SDL | LCF_JOYSTICK, "  return %d", (Inputs::game_ai.controllers[*gcid].buttons >> button) & 0x1);
+    LOG(LL_DEBUG, LCF_SDL | LCF_JOYSTICK, "  return %d", (Inputs::game_ai.controllers[gamecontroller->id].buttons >> button) & 0x1);
 
-    return (Inputs::game_ai.controllers[*gcid].buttons >> button) & 0x1;
+    return (Inputs::game_ai.controllers[gamecontroller->id].buttons >> button) & 0x1;
 }
 
 /* Override */ bool SDL_GetGamepadButton(SDL_Gamepad *gamepad, sdl3::SDL_GamepadButton button)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and button %d", __func__, gamepad?*reinterpret_cast<int*>(gamepad):-1, button);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d and button %d", __func__, gamepad?gamepad->id:-1, button);
     return ::libtas::SDL_GameControllerGetButton(reinterpret_cast<SDL_GameController*>(gamepad), static_cast<sdl2::SDL_GameControllerButton>(button)) != 0;
 }
 
 /* Override */ SDL_bool SDL_GameControllerHasSensor(SDL_GameController *gamecontroller, sdl2::SDL_SensorType type)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return SDL_FALSE;
 }
 
@@ -568,19 +527,19 @@ SDL_GameControllerGetBindForButton(SDL_GameController *gamecontroller,
 
 /* Override */ int SDL_GameControllerSetSensorEnabled(SDL_GameController *gamecontroller, sdl2::SDL_SensorType type, SDL_bool enabled)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return -1;
 }
 
 /* Override */ bool SDL_SetGamepadSensorEnabled(SDL_Gamepad *gamepad, sdl3::SDL_SensorType type, bool enabled)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?*reinterpret_cast<int*>(gamepad):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?gamepad->id:-1);
     return false;
 }
 
 /* Override */ SDL_bool SDL_GameControllerIsSensorEnabled(SDL_GameController *gamecontroller, sdl2::SDL_SensorType type)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return SDL_FALSE;
 }
 
@@ -588,7 +547,7 @@ SDL_GameControllerGetBindForButton(SDL_GameController *gamecontroller,
 
 /* Override */ float SDL_GameControllerGetSensorDataRate(SDL_GameController *gamecontroller, sdl2::SDL_SensorType type)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return 0.0f;
 }
 
@@ -596,101 +555,96 @@ SDL_GameControllerGetBindForButton(SDL_GameController *gamecontroller,
 
 /* Override */ int SDL_GameControllerGetSensorData(SDL_GameController *gamecontroller, sdl2::SDL_SensorType type, float *data, int num_values)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return -1;
 }
 
 /* Override */ bool SDL_GetGamepadSensorData(SDL_Gamepad *gamepad, sdl3::SDL_SensorType type, float *data, int num_values)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?*reinterpret_cast<int*>(gamepad):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?gamepad->id:-1);
     return false;
 }
 
 
 /* Override */ int SDL_GameControllerRumble(SDL_GameController *gamecontroller, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble, Uint32 duration_ms)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return -1;
 }
 
 /* Override */ bool SDL_RumbleGamepad(SDL_Gamepad *gamepad, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble, Uint32 duration_ms)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?*reinterpret_cast<int*>(gamepad):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?gamepad->id:-1);
     return false;
 }
 
 /* Override */ int SDL_GameControllerRumbleTriggers(SDL_GameController *gamecontroller, Uint16 left_rumble, Uint16 right_rumble, Uint32 duration_ms)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return -1;
 }
 
 /* Override */ bool SDL_RumbleGamepadTriggers(SDL_Gamepad *gamepad, Uint16 left_rumble, Uint16 right_rumble, Uint32 duration_ms)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?*reinterpret_cast<int*>(gamepad):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?gamepad->id:-1);
     return false;
 }
 
 /* Override */ SDL_bool SDL_GameControllerHasLED(SDL_GameController *gamecontroller)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return SDL_FALSE;
 }
 
 /* Override */ SDL_bool SDL_GameControllerHasRumble(SDL_GameController *gamecontroller)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return SDL_FALSE;
 }
 
 /* Override */ SDL_bool SDL_GameControllerHasRumbleTriggers(SDL_GameController *gamecontroller)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return SDL_FALSE;
 }
 
 /* Override */ int SDL_GameControllerSetLED(SDL_GameController *gamecontroller, Uint8 red, Uint8 green, Uint8 blue)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return -1;
 }
 
 /* Override */ bool SDL_SetGamepadLED(SDL_Gamepad *gamepad, Uint8 red, Uint8 green, Uint8 blue)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?*reinterpret_cast<int*>(gamepad):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?gamepad->id:-1);
     return false;
 }
 
 /* Override */ int SDL_GameControllerSendEffect(SDL_GameController *gamecontroller, const void *data, int size)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
     return -1;
 }
 
 /* Override */ bool SDL_SendGamepadEffect(SDL_Gamepad *gamepad, const void *data, int size)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?*reinterpret_cast<int*>(gamepad):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamepad?gamepad->id:-1);
     return false;
 }
 
 /* Override */ void SDL_GameControllerClose(SDL_GameController *gamecontroller)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?*reinterpret_cast<int*>(gamecontroller):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with id %d", __func__, gamecontroller?gamecontroller->id:-1);
 
     if (!gamecontroller)
         return;
 
-    int* gcid = reinterpret_cast<int*>(gamecontroller);
-
-    if (*gcid < 0 || *gcid >= Global::shared_config.nb_controllers)
-        return;
-
     /* Decrease the ref count */
-    refids[*gcid]--;
+    gamecontroller->ref_count--;
 
     /* If no more ref, close the controller */
-    if (refids[*gcid] == 0)
-        gcids[*gcid] = -1;
+    if (gamecontroller->ref_count == 0)
+        gamecontroller->opened = false;
 }
 
 /* Override */ void SDL_CloseGamepad(SDL_Gamepad *gamepad) __attribute__((alias("SDL_GameControllerClose")));

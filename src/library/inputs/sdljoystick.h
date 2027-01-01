@@ -27,6 +27,16 @@
 
 namespace libtas {
 
+struct SDL_Joystick {
+    int id;
+    int ref_count; // How many times the joystick was opened
+    /* We need to add enough bytes, so that dereferencing beyond 'id' will guarantee returning null.
+     * This is useful for games that look into the struct internals instead of using the SDL API.
+     * e.g. Unity 2019.4.29f1 where SDL_JoystickGetHardwarePath dereferences the struct. */
+    bool opened; // Whether the joystick is currently opened
+    uint8_t pad[60];
+};
+
 /* Detach a joystick */
 void mySDL_JoystickDetached(int index);
 

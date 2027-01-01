@@ -32,52 +32,30 @@
 
 namespace libtas {
 
-static int joyids[AllInputs::MAXJOYS+1] = {-1, -1, -1, -1};
-static int refids[AllInputs::MAXJOYS+1] = {0, 0, 0, 0}; // joystick open/close is ref-counted
+static SDL_Joystick joystick_list[AllInputs::MAXJOYS];
 static const char* joypaths[AllInputs::MAXJOYS+1] = {"/dev/input/js0", "/dev/input/js1", "/dev/input/js2", "/dev/input/js3"};
-
-/* Helper functions */
-static bool isIdValid(SDL_Joystick* joy)
-{
-    if (joy == NULL)
-        return false;
-    int *joyid = reinterpret_cast<int*>(joy);
-    if ((*joyid < 0) || (*joyid >= AllInputs::MAXJOYS) || (*joyid >= Global::shared_config.nb_controllers))
-        return false;
-    return true;
-}
-
-static bool isIdValidOpen(SDL_Joystick* joy)
-{
-    if (!isIdValid(joy))
-        return false;
-    int *joyid = reinterpret_cast<int*>(joy);
-    if (joyids[*joyid] == -1)
-        return false;
-    return true;
-}
 
 void mySDL_JoystickDetached(int index)
 {
     if (index < 0 || index >= AllInputs::MAXJOYS || index >= Global::shared_config.nb_controllers)
         return;
 
-    if (joyids[index] == -1)
+    if (!joystick_list[index].opened)
         return;
 
     /* Decrease the ref count */
-    refids[index]--;
+    joystick_list[index].ref_count--;
 
     /* If no more ref, close the joystick */
-    if (refids[index] == 0)
-        joyids[index] = -1;
+    if (joystick_list[index].ref_count == 0)
+        joystick_list[index].opened = false;
 }
 
 bool mySDL_JoystickReportEvents(int index)
 {
     if (index < 0 || index >= AllInputs::MAXJOYS || index >= Global::shared_config.nb_controllers)
         return false;
-    if (joyids[index] == -1)
+    if (!joystick_list[index].opened)
         return false;
 
     const int joyevents1[] = {
@@ -111,13 +89,13 @@ bool mySDL_JoystickReportEvents(int index)
     int SDLver = get_sdlversion();
 
     if (SDLver == 1)
-        for (int e=0; e<sizeof(joyevents1)/sizeof(joyevents1[0]); e++)
+        for (unsigned int e=0; e<sizeof(joyevents1)/sizeof(joyevents1[0]); e++)
             enabled = enabled || sdlEventQueue.isEnabled(joyevents1[e]);
     if (SDLver == 2)
-        for (int e=0; e<sizeof(joyevents2)/sizeof(joyevents2[0]); e++)
+        for (unsigned int e=0; e<sizeof(joyevents2)/sizeof(joyevents2[0]); e++)
             enabled = enabled || sdlEventQueue.isEnabled(joyevents2[e]);
     if (SDLver == 3)
-        for (int e=0; e<sizeof(joyevents3)/sizeof(joyevents3[0]); e++)
+        for (unsigned int e=0; e<sizeof(joyevents3)/sizeof(joyevents3[0]); e++)
             enabled = enabled || sdlEventQueue.isEnabled(joyevents3[e]);
 
     return enabled;
@@ -187,11 +165,10 @@ const char* joyname = "Microsoft X-Box 360 pad";
 /* Override */ const char *SDL_JoystickPath(SDL_Joystick *joystick)
 {
     LOGTRACE_SIMPLE(LCF_SDL | LCF_JOYSTICK);
-    if (!isIdValidOpen(joystick))
+    if (!joystick->opened)
         return nullptr;
 
-    int device_index = *reinterpret_cast<int*>(joystick);
-    return joypaths[device_index];
+    return joypaths[joystick->id];
 }
 
 /* Override */ SDL_Joystick *SDL_JoystickOpen(int device_index)
@@ -203,12 +180,13 @@ const char* joyname = "Microsoft X-Box 360 pad";
         return NULL;
 
     /* Opening the joystick device */
-    joyids[device_index] = device_index;
+    joystick_list[device_index].opened = true;
+    joystick_list[device_index].id = device_index;
 
     /* Increment ref count */
-    refids[device_index]++;
+    joystick_list[device_index].ref_count++;
 
-    return reinterpret_cast<SDL_Joystick*>(&joyids[device_index]);
+    return &joystick_list[device_index];
 }
 
 /* Override */ SDL_Joystick * SDL_OpenJoystick(sdl3::SDL_JoystickID instance_id) __attribute__((alias("SDL_JoystickOpen")));
@@ -221,11 +199,11 @@ const char* joyname = "Microsoft X-Box 360 pad";
         return NULL;
     if (joyid >= Global::shared_config.nb_controllers)
         return NULL;
-    if (joyids[joyid] == -1)
+    if (!joystick_list[joyid].opened)
         /* Device not opened */
         return NULL;
 
-    return reinterpret_cast<SDL_Joystick*>(&joyids[joyid]);
+    return &joystick_list[joyid];
 }
 
 /* Override */ SDL_Joystick * SDL_GetJoystickFromID(sdl3::SDL_JoystickID instance_id) __attribute__((alias("SDL_JoystickFromInstanceID")));
@@ -307,9 +285,9 @@ sdl2::SDL_JoystickGUID nullGUID   = {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x
 
 /* Override */ Uint16 SDL_JoystickGetVendor(SDL_Joystick * joystick)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
 
-    if (!isIdValid(joystick))
+    if (!joystick->opened)
         return 0;
 
     return 0x045e; // vendor of the wired xbox360 controller
@@ -319,9 +297,9 @@ sdl2::SDL_JoystickGUID nullGUID   = {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x
 
 /* Override */ Uint16 SDL_JoystickGetProduct(SDL_Joystick * joystick)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
 
-    if (!isIdValid(joystick))
+    if (!joystick->opened)
         return 0;
 
     return 0x028e; // product of the wired xbox360 controller
@@ -331,9 +309,9 @@ sdl2::SDL_JoystickGUID nullGUID   = {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x
 
 /* Override */ Uint16 SDL_JoystickGetProductVersion(SDL_Joystick * joystick)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
 
-    if (!isIdValid(joystick))
+    if (!joystick->opened)
         return 0;
 
     return 0x0114; // product version of the wired xbox360 controller
@@ -343,12 +321,12 @@ sdl2::SDL_JoystickGUID nullGUID   = {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x
 
 /* Override */ sdl2::SDL_JoystickType SDL_JoystickGetType(SDL_Joystick * joystick)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
 
     static_assert(static_cast<int>(sdl2::SDL_JOYSTICK_TYPE_UNKNOWN) == static_cast<int>(sdl3::SDL_JOYSTICK_TYPE_UNKNOWN), "This code assumes that sdl2 and sdl3 joystick types are equal");
     static_assert(static_cast<int>(sdl2::SDL_JOYSTICK_TYPE_GAMECONTROLLER) == static_cast<int>(sdl3::SDL_JOYSTICK_TYPE_GAMEPAD), "This code assumes that sdl2 and sdl3 joystick types are equal");
 
-    if (!isIdValid(joystick))
+    if (!joystick->opened)
         return sdl2::SDL_JOYSTICK_TYPE_UNKNOWN;
 
     return sdl2::SDL_JOYSTICK_TYPE_GAMECONTROLLER;
@@ -359,7 +337,7 @@ sdl2::SDL_JoystickGUID nullGUID   = {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x
 /* Override */ sdl2::SDL_JoystickGUID SDL_JoystickGetGUID(SDL_Joystick * joystick)
 {
     LOGTRACE_SIMPLE(LCF_SDL | LCF_JOYSTICK);
-    if (!isIdValid(joystick))
+    if (!joystick->opened)
         return nullGUID;
 
     return xinputGUID;
@@ -369,8 +347,8 @@ sdl2::SDL_JoystickGUID nullGUID   = {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x
 
 /* Override */ SDL_bool SDL_JoystickGetAttached(SDL_Joystick * joystick)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
-    if (!isIdValidOpen(joystick))
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
+    if (!joystick->opened)
         return SDL_FALSE;
 
     return SDL_TRUE;
@@ -381,7 +359,7 @@ sdl2::SDL_JoystickGUID nullGUID   = {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x
 /* Override */ int SDL_JoystickOpened(int device_index)
 {
     LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, device_index);
-    if (!isIdValidOpen(reinterpret_cast<SDL_Joystick*>(&device_index)))
+    if (!joystick_list[device_index].opened)
         return 0;
 
     return 1;
@@ -389,30 +367,28 @@ sdl2::SDL_JoystickGUID nullGUID   = {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x
 
 /* Override */ sdl2::SDL_JoystickID SDL_JoystickInstanceID(SDL_Joystick * joystick)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
-    if (!isIdValid(joystick))
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
+    if (!joystick->opened)
         return -1;
 
     /* This function can be called without the joystick been opened... */
-    return static_cast<sdl2::SDL_JoystickID>(*reinterpret_cast<int*>(joystick));
+    return static_cast<sdl2::SDL_JoystickID>(joystick->id);
 }
 
 /* Override */ sdl3::SDL_JoystickID SDL_GetJoystickID(SDL_Joystick *joystick) __attribute__((alias("SDL_JoystickInstanceID")));
 
 /* Override */ int SDL_JoystickIndex(SDL_Joystick *joystick)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
-    if (!isIdValidOpen(joystick))
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
+    if (!joystick->opened)
         return -1;
 
-    return *reinterpret_cast<int*>(joystick);
+    return joystick->id;
 }
 
 /* Override */ int SDL_JoystickNumAxes(SDL_Joystick* joystick)
 {
     LOGTRACE_SIMPLE(LCF_SDL | LCF_JOYSTICK);
-    if (!isIdValid(joystick))
-        return 0;
     return 6;
 }
 
@@ -421,8 +397,6 @@ sdl2::SDL_JoystickGUID nullGUID   = {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x
 /* Override */ int SDL_JoystickNumBalls(SDL_Joystick* joystick)
 {
     LOGTRACE_SIMPLE(LCF_SDL | LCF_JOYSTICK);
-    if (!isIdValid(joystick))
-        return 0;
     return 0;
 }
 
@@ -431,8 +405,6 @@ sdl2::SDL_JoystickGUID nullGUID   = {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x
 /* Override */ int SDL_JoystickNumButtons(SDL_Joystick* joystick)
 {
     LOGTRACE_SIMPLE(LCF_SDL | LCF_JOYSTICK);
-    if (!isIdValid(joystick))
-        return 0;
     return 11;
 }
 
@@ -441,8 +413,6 @@ sdl2::SDL_JoystickGUID nullGUID   = {{0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x
 /* Override */ int SDL_JoystickNumHats(SDL_Joystick* joystick)
 {
     LOGTRACE_SIMPLE(LCF_SDL | LCF_JOYSTICK);
-    if (!isIdValid(joystick))
-        return 0;
     return 1;
 }
 
@@ -549,15 +519,13 @@ static const int joyevents3[] = {
 {
     LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with axis %d", __func__, axis);
 
-    if (!isIdValidOpen(joystick))
+    if (!joystick->opened)
         return 0;
 
     if (axis >= SingleInput::AXIS_LAST)
         return 0;
 
-    int *joyid = reinterpret_cast<int*>(joystick);
-
-    return Inputs::game_ai.controllers[*joyid].axes[axis];
+    return Inputs::game_ai.controllers[joystick->id].axes[axis];
 }
 
 /* Override */ Sint16 SDL_GetJoystickAxis(SDL_Joystick *joystick, int axis) __attribute__((alias("SDL_JoystickGetAxis")));
@@ -566,7 +534,7 @@ static const int joyevents3[] = {
 {
     LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with axis %d", __func__, axis);
 
-    if (!isIdValidOpen(joystick))
+    if (!joystick->opened)
         return false;
 
     if (axis >= SingleInput::AXIS_LAST)
@@ -590,22 +558,20 @@ static const int joyevents3[] = {
 {
     LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with hat %d", __func__, hat);
 
-    if (!isIdValidOpen(joystick))
+    if (!joystick->opened)
         return 0;
 
     if (hat > 0)
         return 0;
 
-    int *joyid = reinterpret_cast<int*>(joystick);
-
     Uint8 hatState = sdl2::SDL_HAT_CENTERED;
-    if (Inputs::game_ai.controllers[*joyid].buttons & (1 << sdl2::SDL_CONTROLLER_BUTTON_DPAD_UP))
+    if (Inputs::game_ai.controllers[joystick->id].buttons & (1 << sdl2::SDL_CONTROLLER_BUTTON_DPAD_UP))
         hatState |= sdl2::SDL_HAT_UP;
-    if (Inputs::game_ai.controllers[*joyid].buttons & (1 << sdl2::SDL_CONTROLLER_BUTTON_DPAD_DOWN))
+    if (Inputs::game_ai.controllers[joystick->id].buttons & (1 << sdl2::SDL_CONTROLLER_BUTTON_DPAD_DOWN))
         hatState |= sdl2::SDL_HAT_DOWN;
-    if (Inputs::game_ai.controllers[*joyid].buttons & (1 << sdl2::SDL_CONTROLLER_BUTTON_DPAD_LEFT))
+    if (Inputs::game_ai.controllers[joystick->id].buttons & (1 << sdl2::SDL_CONTROLLER_BUTTON_DPAD_LEFT))
         hatState |= sdl2::SDL_HAT_LEFT;
-    if (Inputs::game_ai.controllers[*joyid].buttons & (1 << sdl2::SDL_CONTROLLER_BUTTON_DPAD_RIGHT))
+    if (Inputs::game_ai.controllers[joystick->id].buttons & (1 << sdl2::SDL_CONTROLLER_BUTTON_DPAD_RIGHT))
         hatState |= sdl2::SDL_HAT_RIGHT;
 
     return hatState;
@@ -629,15 +595,13 @@ static const int joyevents3[] = {
 {
     LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with button %d", __func__, button);
 
-    if (!isIdValidOpen(joystick))
+    if (!joystick->opened)
         return 0;
 
     if (button >= 11)
         return 0;
 
-    int *joyid = reinterpret_cast<int*>(joystick);
-
-    return (Inputs::game_ai.controllers[*joyid].buttons >> button) & 0x1;
+    return (Inputs::game_ai.controllers[joystick->id].buttons >> button) & 0x1;
 }
 
 /* Override */ bool SDL_GetJoystickButton(SDL_Joystick *joystick, int button)
@@ -647,84 +611,82 @@ static const int joyevents3[] = {
 
 /* Override */ int SDL_JoystickRumble(SDL_Joystick * joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble, Uint32 duration_ms)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
     return -1;
 }
 
 /* Override */ bool SDLCALL SDL_RumbleJoystick(SDL_Joystick *joystick, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble, Uint32 duration_ms)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
     return false;
 }
 
 /* Override */ int SDL_JoystickRumbleTriggers(SDL_Joystick *joystick, Uint16 left_rumble, Uint16 right_rumble, Uint32 duration_ms)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
     return -1;
 }
 
 /* Override */ bool SDL_RumbleJoystickTriggers(SDL_Joystick *joystick, Uint16 left_rumble, Uint16 right_rumble, Uint32 duration_ms)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
     return false;
 }
 
 /* Override */ SDL_bool SDL_JoystickHasLED(SDL_Joystick *joystick)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
     return SDL_FALSE;
 }
 
 /* Override */ SDL_bool SDL_JoystickHasRumble(SDL_Joystick *joystick)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
     return SDL_FALSE;
 }
 
 /* Override */ SDL_bool SDL_JoystickHasRumbleTriggers(SDL_Joystick *joystick)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
     return SDL_FALSE;
 }
 
 /* Override */ int SDL_JoystickSetLED(SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
     return -1;
 }
 
 /* Override */ bool SDL_SetJoystickLED(SDL_Joystick *joystick, Uint8 red, Uint8 green, Uint8 blue)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
     return false;
 }
 
 /* Override */ int SDL_JoystickSendEffect(SDL_Joystick *joystick, const void *data, int size)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
     return -1;
 }
 
 /* Override */ bool SDL_SendJoystickEffect(SDL_Joystick *joystick, const void *data, int size) 
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
     return false;
 }
 
 /* Override */ void SDL_JoystickClose(SDL_Joystick * joystick)
 {
-    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?*reinterpret_cast<int*>(joystick):-1);
-    if (!isIdValidOpen(joystick))
+    LOGTRACE(LCF_SDL | LCF_JOYSTICK, "%s call with joy %d", __func__, joystick?joystick->id:-1);
+    if (!joystick->opened)
         return;
 
-    int *joyid = reinterpret_cast<int*>(joystick);
-
     /* Decrease the ref count */
-    refids[*joyid]--;
+    joystick->ref_count--;
 
     /* If no more ref, close the joystick */
-    if (refids[*joyid] == 0)
-        joyids[*joyid] = -1;
+    if (joystick->ref_count == 0)
+        joystick->opened = false;
 }
 
 /* Override */ void SDL_CloseJoystick(SDL_Joystick *joystick) __attribute__((alias("SDL_JoystickClose")));
